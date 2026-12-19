@@ -1,13 +1,17 @@
 SET search_path TO autoprokat, public;
 
--- 2. Три клиента с наибольшей суммой за завершённые аренды.
--- Сначала округляем срок каждого договора вверх, затем складываем суммы.
-SELECT cl.full_name, cl.phone,
-       SUM(r.daily_rate * CEIL(EXTRACT(EPOCH FROM
-           (r.actual_end_at - r.start_at)) / 86400)) AS total_amount
-FROM rental AS r
-JOIN client AS cl ON cl.client_id = r.client_id
-WHERE r.status = 'closed'
-GROUP BY cl.client_id, cl.full_name, cl.phone
-ORDER BY total_amount DESC, cl.client_id
+-- Считаем оплачиваемые сутки по каждой завершённой аренде.
+WITH rentals AS (
+    SELECT client_id, daily_rate,
+           CEIL(EXTRACT(EPOCH FROM (actual_end_at - start_at)) / 86400) AS days
+    FROM rental
+    WHERE status = 'closed'
+)
+
+-- Складываем стоимость аренд по клиентам и выбираем тройку лидеров.
+SELECT full_name, phone, SUM(daily_rate * days) AS total_amount
+FROM client
+JOIN rentals USING (client_id)
+GROUP BY client_id, full_name, phone
+ORDER BY total_amount DESC, client_id
 LIMIT 3;
